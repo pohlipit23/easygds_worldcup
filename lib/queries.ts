@@ -1,5 +1,12 @@
 import { getDb, type MatchRow, type PredictionRow } from "./db";
-import { pointsFor, jokerPhaseOf, jokerBudget, JOKER_PHASES, type JokerPhase } from "./rules";
+import {
+  pointsFor,
+  jokerPhaseOf,
+  jokerBudget,
+  JOKER_PHASES,
+  KNOCKOUT_STAGES,
+  type JokerPhase,
+} from "./rules";
 
 export function allMatches(): MatchRow[] {
   return getDb().prepare("SELECT * FROM matches ORDER BY kickoff, id").all() as MatchRow[];
@@ -67,19 +74,25 @@ export type LeaderboardEntry = {
   rank: number;
 };
 
-export function leaderboard(): LeaderboardEntry[] {
+export type LeaderboardScope = "all" | "knockout";
+
+export function leaderboard(scope: LeaderboardScope = "all"): LeaderboardEntry[] {
   const db = getDb();
   const users = db.prepare("SELECT id, name FROM users ORDER BY name COLLATE NOCASE").all() as {
     id: number;
     name: string;
   }[];
+  const stageFilter =
+    scope === "knockout"
+      ? `AND m.stage IN (${KNOCKOUT_STAGES.map(() => "?").join(", ")})`
+      : "";
   const rows = db
     .prepare(
       `SELECT p.*, m.stage, m.status, m.home_score AS mh, m.away_score AS ma, m.winner
        FROM predictions p JOIN matches m ON m.id = p.match_id
-       WHERE m.status = 'FINISHED'`
+       WHERE m.status = 'FINISHED' ${stageFilter}`
     )
-    .all() as (PredictionRow & {
+    .all(...(scope === "knockout" ? KNOCKOUT_STAGES : [])) as (PredictionRow & {
     stage: string;
     status: string;
     mh: number | null;
@@ -102,9 +115,16 @@ export function leaderboard(): LeaderboardEntry[] {
     byUser.set(r.user_id, agg);
   }
 
+  const countSql =
+    scope === "knockout"
+      ? `SELECT p.user_id, COUNT(*) AS c FROM predictions p
+         JOIN matches m ON m.id = p.match_id
+         WHERE m.stage IN (${KNOCKOUT_STAGES.map(() => "?").join(", ")})
+         GROUP BY p.user_id`
+      : "SELECT user_id, COUNT(*) AS c FROM predictions GROUP BY user_id";
   const counts = db
-    .prepare("SELECT user_id, COUNT(*) AS c FROM predictions GROUP BY user_id")
-    .all() as { user_id: number; c: number }[];
+    .prepare(countSql)
+    .all(...(scope === "knockout" ? KNOCKOUT_STAGES : [])) as { user_id: number; c: number }[];
   const countMap = new Map(counts.map((c) => [c.user_id, c.c]));
 
   const entries: LeaderboardEntry[] = users.map((u) => {
@@ -132,6 +152,13 @@ export function leaderboard(): LeaderboardEntry[] {
     e.rank = rank;
   });
   return entries;
+}
+
+export function hasKnockoutFixtures(): boolean {
+  const r = getDb()
+    .prepare("SELECT COUNT(*) AS c FROM matches WHERE stage != 'GROUP_STAGE'")
+    .get() as { c: number };
+  return r.c > 0;
 }
 
 export type GroupStanding = {

@@ -20,6 +20,8 @@ export const STAGE_ORDER = [
   "FINAL",
 ] as const;
 
+export const KNOCKOUT_STAGES = STAGE_ORDER.filter((s) => s !== "GROUP_STAGE");
+
 export const STAGE_LABELS: Record<string, string> = {
   GROUP_STAGE: "Group stage",
   LAST_32: "Round of 32",

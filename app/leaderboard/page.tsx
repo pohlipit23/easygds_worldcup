@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { maybeSync } from "@/lib/fd";
@@ -5,12 +6,18 @@ import { leaderboard } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
-export default async function LeaderboardPage() {
+export default async function LeaderboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
   const user = await currentUser();
   if (!user) redirect("/login");
   await maybeSync();
 
-  const entries = leaderboard();
+  const { view: rawView } = await searchParams;
+  const view = rawView === "knockout" ? "knockout" : "overall";
+  const entries = leaderboard(view === "knockout" ? "knockout" : "all");
 
   return (
     <>
@@ -20,6 +27,22 @@ export default async function LeaderboardPage() {
           {entries.length} player{entries.length === 1 ? "" : "s"}
         </span>
       </div>
+
+      <div className="section-tabs">
+        <Link href="/leaderboard" className={view === "overall" ? "active" : ""}>
+          Overall
+        </Link>
+        <Link href="/leaderboard?view=knockout" className={view === "knockout" ? "active" : ""}>
+          Knockout
+        </Link>
+      </div>
+
+      {view === "knockout" ? (
+        <p style={{ fontSize: 12.5, color: "var(--text-muted)", margin: "0 0 12px" }}>
+          Knockout stage — points from Round of 32 onward.
+        </p>
+      ) : null}
+
       {entries.length === 0 ? (
         <div className="empty">No players yet.</div>
       ) : (
@@ -53,6 +76,9 @@ export default async function LeaderboardPage() {
       <p style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 12 }}>
         3 pts exact score · 1 pt correct outcome · jokers double a match. Ties broken by exact
         scores, then correct outcomes, then joker points.
+        {view === "knockout"
+          ? " Overall and knockout are separate rankings on the same bets."
+          : null}
       </p>
     </>
   );

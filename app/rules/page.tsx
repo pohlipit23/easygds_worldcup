@@ -37,6 +37,7 @@ const SECTIONS = [
     title: "Leaderboard",
     items: [
       ["Tiebreaker", "Equal points? Most exact scores wins, then most correct outcomes, then joker points."],
+      ["Two views", "Overall counts all matches; Knockout counts Round of 32 through the final only — same bets, separate rankings."],
     ],
   },
 ];
