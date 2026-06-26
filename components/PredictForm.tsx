@@ -21,8 +21,8 @@ export function PredictForm({
   kickoffIso: string;
 }) {
   const router = useRouter();
-  const [home, setHome] = useState(1);
-  const [away, setAway] = useState(0);
+  const [home, setHome] = useState<number | "">("");
+  const [away, setAway] = useState<number | "">("");
   const [joker, setJoker] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,13 +45,25 @@ export function PredictForm({
     return () => clearInterval(t);
   }, [kickoffIso]);
 
-  const draw = home === away;
+  const incomplete = home === "" || away === "";
+  const draw = !incomplete && home === away;
   const invalid = knockout && draw;
+
+  function setScore(which: "home" | "away", raw: string) {
+    const set = which === "home" ? setHome : setAway;
+    if (raw === "") {
+      set("");
+      return;
+    }
+    const n = Number(raw);
+    if (!Number.isNaN(n)) set(Math.max(0, Math.min(20, n)));
+  }
 
   function step(which: "home" | "away", delta: number) {
     const set = which === "home" ? setHome : setAway;
     const val = which === "home" ? home : away;
-    set(Math.max(0, Math.min(20, val + delta)));
+    const base = val === "" ? 0 : val;
+    set(Math.max(0, Math.min(20, base + delta)));
   }
 
   async function place() {
@@ -60,7 +72,7 @@ export function PredictForm({
     const res = await fetch("/api/predict", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ matchId, home, away, joker }),
+      body: JSON.stringify({ matchId, home: Number(home), away: Number(away), joker }),
     });
     const data = await res.json();
     setBusy(false);
@@ -91,7 +103,7 @@ export function PredictForm({
             min={0}
             max={20}
             value={home}
-            onChange={(e) => setHome(Math.max(0, Math.min(20, Number(e.target.value) || 0)))}
+            onChange={(e) => setScore("home", e.target.value)}
             aria-label={`${homeTeam} goals`}
           />
           <div className="stepper">
@@ -112,7 +124,7 @@ export function PredictForm({
             min={0}
             max={20}
             value={away}
-            onChange={(e) => setAway(Math.max(0, Math.min(20, Number(e.target.value) || 0)))}
+            onChange={(e) => setScore("away", e.target.value)}
             aria-label={`${awayTeam} goals`}
           />
           <div className="stepper">
@@ -157,7 +169,7 @@ export function PredictForm({
 
       <button
         className="btn btn-primary btn-block"
-        disabled={invalid || busy}
+        disabled={incomplete || invalid || busy}
         onClick={() => setConfirming(true)}
       >
         Place bet
