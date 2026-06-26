@@ -503,6 +503,43 @@ input:focus {
   font-size: 17px;
 }
 
+.stagegroup {
+  margin-bottom: 8px;
+}
+
+.stagehead {
+  width: 100%;
+  margin: 22px 0 10px;
+  padding: 0;
+  border: none;
+  background: none;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+.stagehead::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+  align-self: center;
+}
+
+.stagehead h2 {
+  font-size: 17px;
+}
+
+.stagehead-chevron {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
 .matchlist {
   display: flex;
   flex-direction: column;
