@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS matches (
   duration TEXT,
   venue TEXT,
   venue_tz TEXT,
+  home_team_id INTEGER,
+  away_team_id INTEGER,
   manual_override INTEGER NOT NULL DEFAULT 0
 );
 
@@ -66,7 +68,7 @@ export function getDb(): Database.Database {
   db.pragma("foreign_keys = ON");
   db.exec(SCHEMA);
   // Lightweight migration for DBs created before the venue columns existed.
-  for (const col of ["venue TEXT", "venue_tz TEXT"]) {
+  for (const col of ["venue TEXT", "venue_tz TEXT", "home_team_id INTEGER", "away_team_id INTEGER"]) {
     try {
       db.exec(`ALTER TABLE matches ADD COLUMN ${col}`);
     } catch {
@@ -111,6 +113,8 @@ export type MatchRow = {
   duration: string | null;
   venue: string | null;
   venue_tz: string | null;
+  home_team_id: number | null;
+  away_team_id: number | null;
   manual_override: number;
 };
 

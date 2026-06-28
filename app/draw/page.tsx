@@ -4,6 +4,7 @@ import { enrichKnockoutBracket } from "@/lib/bracket";
 import { maybeSync } from "@/lib/fd";
 import { allMatches, groupStandings } from "@/lib/queries";
 import { isKnockout } from "@/lib/rules";
+import { resolveKnockoutFromGroups, resolveKnockoutTeamIds } from "@/lib/teams";
 import { Bracket } from "@/components/Bracket";
 import { PageRefresh } from "@/components/PageRefresh";
 import { TeamBadge } from "@/components/TeamBadge";
@@ -16,8 +17,16 @@ export default async function DrawPage() {
   await maybeSync();
 
   const matches = allMatches();
-  const koMatches = enrichKnockoutBracket(matches.filter((m) => isKnockout(m.stage)));
   const groups = groupStandings();
+  const koMatches = enrichKnockoutBracket(
+    resolveKnockoutFromGroups(
+      resolveKnockoutTeamIds(
+        matches.filter((m) => isKnockout(m.stage)),
+        matches
+      ),
+      groups
+    )
+  );
 
   return (
     <div className="shell-wide" style={{ margin: "0 auto" }}>
