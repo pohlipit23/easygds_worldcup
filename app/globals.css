@@ -1002,6 +1002,10 @@ input:focus {
   box-shadow: 0 0 0 1px var(--gold);
 }
 
+.bk-match.live {
+  border-left: 3px solid var(--warn);
+}
+
 .bk-row {
   display: flex;
   align-items: center;
