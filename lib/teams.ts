@@ -11,10 +11,17 @@ export type FdTeam = {
   crest?: string | null;
 };
 
+export function isPlaceholderLabel(label: string | null | undefined): boolean {
+  if (!label) return true;
+  const s = label.trim();
+  if (!s || s.toUpperCase() === "TBD") return true;
+  return /winner|runner-up|runners-up|1st|2nd|3rd|third|fourth/i.test(s);
+}
+
 function usableLabel(team: FdTeam | null | undefined): string | null {
   if (!team) return null;
   const label = (team.shortName ?? team.name)?.trim();
-  if (!label || label.toUpperCase() === "TBD") return null;
+  if (!label || isPlaceholderLabel(label)) return null;
   return label;
 }
 
@@ -25,14 +32,14 @@ export function buildTeamCacheFromApi(matches: { homeTeam?: FdTeam | null; awayT
     for (const side of [m.homeTeam, m.awayTeam]) {
       if (!side?.id) continue;
       const label = usableLabel(side);
-      if (!label && !side.tla) continue;
+      if (!label) continue;
       const entry: TeamSide = {
-        team: label ?? side.tla!,
+        team: label,
         tla: side.tla ?? null,
         crest: side.crest ?? null,
       };
       const prev = cache.get(side.id);
-      if (!prev || (label && prev.team.startsWith("Team "))) cache.set(side.id, entry);
+      if (!prev || isPlaceholderLabel(prev.team)) cache.set(side.id, entry);
     }
   }
   return cache;
@@ -43,10 +50,10 @@ export function loadTeamCacheFromDb(
 ): Map<number, TeamSide> {
   const cache = new Map<number, TeamSide>();
   for (const r of rows) {
-    if (r.home_team_id && r.home_team) {
+    if (r.home_team_id && r.home_team && !isPlaceholderLabel(r.home_team)) {
       cache.set(r.home_team_id, { team: r.home_team, tla: r.home_tla, crest: r.home_crest });
     }
-    if (r.away_team_id && r.away_team) {
+    if (r.away_team_id && r.away_team && !isPlaceholderLabel(r.away_team)) {
       cache.set(r.away_team_id, { team: r.away_team, tla: r.away_tla, crest: r.away_crest });
     }
   }
@@ -70,13 +77,6 @@ export function resolveFdTeam(
     if (cached) return { teamId: side.id, team: cached };
   }
   return { teamId: side.id ?? null, team: null };
-}
-
-export function isPlaceholderLabel(label: string | null | undefined): boolean {
-  if (!label) return true;
-  const s = label.trim();
-  if (!s || s.toUpperCase() === "TBD") return true;
-  return /winner|runner-up|runners-up|1st|2nd|3rd|third|fourth/i.test(s);
 }
 
 /** Parse football-data knockout placeholders like "Winner Group A" or "Runner-up Group B". */
