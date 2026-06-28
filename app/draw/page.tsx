@@ -4,6 +4,7 @@ import { maybeSync } from "@/lib/fd";
 import { allMatches, groupStandings } from "@/lib/queries";
 import { isKnockout } from "@/lib/rules";
 import { Bracket } from "@/components/Bracket";
+import { PageRefresh } from "@/components/PageRefresh";
 import { TeamBadge } from "@/components/TeamBadge";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export default async function DrawPage() {
 
   return (
     <div className="shell-wide" style={{ margin: "0 auto" }}>
+      <PageRefresh />
       <div className="dayhead">
         <h2>The road to the final</h2>
       </div>

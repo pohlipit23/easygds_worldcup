@@ -43,6 +43,8 @@ function BkMatch({ match, final }: { match: MatchRow | null; final?: boolean }) 
     );
   }
   const finished = match.status === "FINISHED";
+  const live = match.status === "IN_PLAY" || match.status === "PAUSED";
+  const showScore = finished || live;
   const homeWon = finished && match.winner === "HOME_TEAM";
   const awayWon = finished && match.winner === "AWAY_TEAM";
   const body = (
@@ -53,7 +55,7 @@ function BkMatch({ match, final }: { match: MatchRow | null; final?: boolean }) 
       >
         <TeamBadge crest={match.home_crest} tla={match.home_tla} name={match.home_team} />
         <span className="name">{match.home_tla ?? match.home_team ?? "TBD"}</span>
-        {finished ? <span className="sc">{match.home_score}</span> : null}
+        {showScore ? <span className="sc">{match.home_score ?? 0}</span> : null}
       </div>
       <div
         className={`bk-row${awayWon ? " winner" : ""}${homeWon ? " loser" : ""}`}
@@ -61,18 +63,18 @@ function BkMatch({ match, final }: { match: MatchRow | null; final?: boolean }) 
       >
         <TeamBadge crest={match.away_crest} tla={match.away_tla} name={match.away_team} />
         <span className="name">{match.away_tla ?? match.away_team ?? "TBD"}</span>
-        {finished ? <span className="sc">{match.away_score}</span> : null}
+        {showScore ? <span className="sc">{match.away_score ?? 0}</span> : null}
       </div>
       <div className="bk-meta">
         <span>{STAGE_SHORT[match.stage] ?? ""}</span>
         <span>
-          {finished ? "FT" : <Kickoff iso={match.kickoff} venueTz={match.venue_tz} kind="short" />}
+          {finished ? "FT" : live ? "Live" : <Kickoff iso={match.kickoff} venueTz={match.venue_tz} kind="short" />}
         </span>
       </div>
     </>
   );
   return (
-    <Link href={`/match/${match.id}`} className={`bk-match${final ? " final-match" : ""}`}>
+    <Link href={`/match/${match.id}`} className={`bk-match${final ? " final-match" : ""}${live ? " live" : ""}`}>
       {body}
     </Link>
   );
