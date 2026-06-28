@@ -100,5 +100,5 @@ export function enrichKnockoutBracket(matches: MatchRow[]): MatchRow[] {
     enriched.set(updated.id, updated);
   }
 
-  return matches.map((m) => enriched.get(m.id)!);
+  return matches.map((m) => enriched.get(m.id) ?? m);
 }
