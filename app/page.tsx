@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { maybeSync, hasApiKey } from "@/lib/fd";
-import { allMatches, predictionsByUser } from "@/lib/queries";
+import { displayMatches, predictionsByUser } from "@/lib/queries";
 import { getDb } from "@/lib/db";
 import { MatchListByDay } from "@/components/MatchListByDay";
 import { Logo } from "@/components/Logo";
@@ -22,7 +22,7 @@ export default async function Home({
   const { view: rawView } = await searchParams;
   const view = rawView === "results" || rawView === "all" ? rawView : "upcoming";
 
-  const matches = allMatches();
+  const matches = displayMatches();
   const myPredictions = predictionsByUser(user.id);
   const counts = new Map(
     (getDb().prepare("SELECT match_id, COUNT(*) AS c FROM predictions GROUP BY match_id").all() as {

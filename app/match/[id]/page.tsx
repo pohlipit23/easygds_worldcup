@@ -1,7 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { maybeSync } from "@/lib/fd";
-import { getMatch, predictionsForMatch, predictionCount, jokersLeft, predictionsByUser } from "@/lib/queries";
+import { getDisplayMatch, predictionsForMatch, predictionCount, jokersLeft, predictionsByUser } from "@/lib/queries";
+import type { MatchRow } from "@/lib/db";
 import { isLocked, isFinished, isKnockout, pointsFor, STAGE_LABELS, jokerPhaseOf, JOKER_PHASES } from "@/lib/rules";
 import { TeamBadge } from "@/components/TeamBadge";
 import { PredictForm } from "@/components/PredictForm";
@@ -15,7 +16,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   await maybeSync();
 
   const { id } = await params;
-  const match = getMatch(Number(id));
+  const match = getDisplayMatch(Number(id));
   if (!match) notFound();
 
   const locked = isLocked(match);
@@ -140,7 +141,7 @@ function AllBets({
   myUserId,
 }: {
   matchId: number;
-  match: NonNullable<ReturnType<typeof getMatch>>;
+  match: MatchRow;
   myUserId: number;
 }) {
   const bets = predictionsForMatch(matchId);

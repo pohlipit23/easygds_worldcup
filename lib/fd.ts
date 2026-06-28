@@ -5,6 +5,7 @@ import {
   loadTeamCacheFromDb,
   resolveFdTeam,
   type FdTeam,
+  type TeamSide,
 } from "./teams";
 
 // football-data.org v4 sync for the FIFA World Cup (competition code WC).
@@ -13,7 +14,9 @@ import {
 // NOT included) and score.winner is the team that advances, penalties
 // included — which matches our settlement rules exactly.
 
-const API = "https://api.football-data.org/v4/competitions/WC/matches";
+const MATCHES_API = "https://api.football-data.org/v4/competitions/WC/matches";
+const TEAMS_API = "https://api.football-data.org/v4/competitions/WC/teams";
+const PAGE_SIZE = 500;
 
 type FdMatch = {
   id: number;
@@ -36,24 +39,59 @@ export function hasApiKey(): boolean {
   return !!process.env.FOOTBALL_DATA_API_KEY;
 }
 
-export async function syncMatches(): Promise<{ ok: boolean; count?: number; error?: string }> {
-  const key = process.env.FOOTBALL_DATA_API_KEY;
-  if (!key) return { ok: false, error: "FOOTBALL_DATA_API_KEY is not set" };
+async function fetchAllMatches(key: string): Promise<FdMatch[]> {
+  const all: FdMatch[] = [];
+  let offset = 0;
+  while (true) {
+    const url = `${MATCHES_API}?limit=${PAGE_SIZE}&offset=${offset}`;
+    const res = await fetch(url, {
+      headers: { "X-Auth-Token": key },
+      signal: AbortSignal.timeout(15_000),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`football-data.org responded ${res.status}`);
+    const data = (await res.json()) as { matches?: FdMatch[] };
+    const batch = data.matches ?? [];
+    all.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+    offset += PAGE_SIZE;
+  }
+  return all;
+}
 
-  let res: Response;
+async function fetchCompetitionTeams(key: string): Promise<Map<number, TeamSide>> {
+  const cache = new Map<number, TeamSide>();
   try {
-    res = await fetch(API, {
+    const res = await fetch(TEAMS_API, {
       headers: { "X-Auth-Token": key },
       signal: AbortSignal.timeout(10_000),
       cache: "no-store",
     });
+    if (!res.ok) return cache;
+    const data = (await res.json()) as {
+      teams?: { id: number; name: string; shortName?: string | null; tla?: string | null; crest?: string | null }[];
+    };
+    for (const t of data.teams ?? []) {
+      const label = (t.shortName ?? t.name)?.trim();
+      if (!label) continue;
+      cache.set(t.id, { team: label, tla: t.tla ?? null, crest: t.crest ?? null });
+    }
+  } catch {
+    // Non-fatal — match batch cache still applies.
+  }
+  return cache;
+}
+
+export async function syncMatches(): Promise<{ ok: boolean; count?: number; error?: string }> {
+  const key = process.env.FOOTBALL_DATA_API_KEY;
+  if (!key) return { ok: false, error: "FOOTBALL_DATA_API_KEY is not set" };
+
+  let matches: FdMatch[];
+  try {
+    matches = await fetchAllMatches(key);
   } catch (e) {
     return { ok: false, error: `Fetch failed: ${e instanceof Error ? e.message : e}` };
   }
-  if (!res.ok) return { ok: false, error: `football-data.org responded ${res.status}` };
-
-  const data = (await res.json()) as { matches?: FdMatch[] };
-  const matches = data.matches ?? [];
   if (matches.length === 0) return { ok: false, error: "API returned no matches" };
 
   const db = getDb();
@@ -67,9 +105,13 @@ export async function syncMatches(): Promise<{ ok: boolean; count?: number; erro
     home_crest: string | null;
     away_crest: string | null;
   }[];
+
   const teamCache = buildTeamCacheFromApi(matches);
   for (const [id, team] of loadTeamCacheFromDb(existingRows)) {
     if (!teamCache.has(id)) teamCache.set(id, team);
+  }
+  for (const [id, team] of await fetchCompetitionTeams(key)) {
+    teamCache.set(id, team);
   }
 
   const upsert = db.prepare(`
@@ -107,8 +149,8 @@ export async function syncMatches(): Promise<{ ok: boolean; count?: number; erro
         grp: m.group ? m.group.replace(/^GROUP_/, "Group ") : null,
         matchday: m.matchday,
         kickoff: m.utcDate,
-        home_team: home.team?.team ?? null,
-        away_team: away.team?.team ?? null,
+        home_team: home.team?.team ?? home.placeholder ?? null,
+        away_team: away.team?.team ?? away.placeholder ?? null,
         home_tla: home.team?.tla ?? null,
         away_tla: away.team?.tla ?? null,
         home_crest: home.team?.crest ?? null,
