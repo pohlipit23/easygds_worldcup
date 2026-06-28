@@ -5,15 +5,30 @@ import {
   jokerBudget,
   JOKER_PHASES,
   KNOCKOUT_STAGES,
+  isKnockout,
   type JokerPhase,
 } from "./rules";
+import { resolveKnockoutMatches } from "./teams";
 
 export function allMatches(): MatchRow[] {
   return getDb().prepare("SELECT * FROM matches ORDER BY kickoff, id").all() as MatchRow[];
 }
 
+/** Matches with knockout team names resolved for display. */
+export function displayMatches(): MatchRow[] {
+  const matches = allMatches();
+  return resolveKnockoutMatches(matches, groupStandings());
+}
+
 export function getMatch(id: number): MatchRow | undefined {
   return getDb().prepare("SELECT * FROM matches WHERE id = ?").get(id) as MatchRow | undefined;
+}
+
+export function getDisplayMatch(id: number): MatchRow | undefined {
+  const match = getMatch(id);
+  if (!match) return undefined;
+  if (!isKnockout(match.stage)) return match;
+  return resolveKnockoutMatches(allMatches(), groupStandings()).find((m) => m.id === id) ?? match;
 }
 
 export function predictionsByUser(userId: number): Map<number, PredictionRow> {

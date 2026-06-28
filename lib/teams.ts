@@ -18,9 +18,15 @@ export function isPlaceholderLabel(label: string | null | undefined): boolean {
   return /winner|runner-up|runners-up|1st|2nd|3rd|third|fourth/i.test(s);
 }
 
+function apiSideLabel(side: FdTeam | null | undefined): string | null {
+  if (!side) return null;
+  const label = (side.shortName ?? side.name)?.trim();
+  if (!label || label.toUpperCase() === "TBD") return null;
+  return label;
+}
+
 function usableLabel(team: FdTeam | null | undefined): string | null {
-  if (!team) return null;
-  const label = (team.shortName ?? team.name)?.trim();
+  const label = apiSideLabel(team);
   if (!label || isPlaceholderLabel(label)) return null;
   return label;
 }
@@ -63,20 +69,26 @@ export function loadTeamCacheFromDb(
 export function resolveFdTeam(
   side: FdTeam | null | undefined,
   cache: Map<number, TeamSide>
-): { team: TeamSide | null; teamId: number | null } {
-  if (!side) return { team: null, teamId: null };
+): { team: TeamSide | null; teamId: number | null; placeholder: string | null } {
+  if (!side) return { team: null, teamId: null, placeholder: null };
   const label = usableLabel(side);
   if (label) {
     return {
       teamId: side.id ?? null,
       team: { team: label, tla: side.tla ?? null, crest: side.crest ?? null },
+      placeholder: null,
     };
   }
   if (side.id != null) {
     const cached = cache.get(side.id);
-    if (cached) return { teamId: side.id, team: cached };
+    if (cached) return { teamId: side.id, team: cached, placeholder: null };
   }
-  return { teamId: side.id ?? null, team: null };
+  const raw = apiSideLabel(side);
+  return {
+    teamId: side.id ?? null,
+    team: null,
+    placeholder: raw && isPlaceholderLabel(raw) ? raw : null,
+  };
 }
 
 /** Parse football-data knockout placeholders like "Winner Group A" or "Runner-up Group B". */
@@ -119,9 +131,27 @@ function resolveSideFromGroups(
   return applyTeamSide(match, side, { team: row.team, tla: row.tla, crest: row.crest });
 }
 
+export function buildTeamCacheFromMatches(matches: MatchRow[]): Map<number, TeamSide> {
+  const cache = new Map<number, TeamSide>();
+  for (const m of matches) {
+    for (const [id, team, tla, crest] of [
+      [m.home_team_id, m.home_team, m.home_tla, m.home_crest],
+      [m.away_team_id, m.away_team, m.away_tla, m.away_crest],
+    ] as const) {
+      if (id && team && !isPlaceholderLabel(team)) {
+        const prev = cache.get(id);
+        if (!prev || isPlaceholderLabel(prev.team)) {
+          cache.set(id, { team, tla, crest });
+        }
+      }
+    }
+  }
+  return cache;
+}
+
 /** Restore names from stored football-data team ids when labels were wiped by sync. */
 export function resolveKnockoutTeamIds(koMatches: MatchRow[], allMatches: MatchRow[]): MatchRow[] {
-  const cache = loadTeamCacheFromDb(allMatches);
+  const cache = buildTeamCacheFromMatches(allMatches);
   return koMatches.map((m) => {
     let updated = m;
     if (isPlaceholderLabel(m.home_team) && m.home_team_id) {
@@ -146,4 +176,15 @@ export function resolveKnockoutFromGroups(
     updated = resolveSideFromGroups(updated, "away", groups);
     return updated;
   });
+}
+
+/** Resolve knockout team names from ids, placeholders, and group tables. */
+export function resolveKnockoutMatches(
+  matches: MatchRow[],
+  groups: Map<string, GroupStanding[]>
+): MatchRow[] {
+  const ko = matches.filter((m) => m.stage !== "GROUP_STAGE");
+  const resolved = resolveKnockoutFromGroups(resolveKnockoutTeamIds(ko, matches), groups);
+  const byId = new Map(resolved.map((m) => [m.id, m]));
+  return matches.map((m) => byId.get(m.id) ?? m);
 }
